@@ -33,8 +33,19 @@ jobs:
           fi
           export KEYSTORE_FILE="$RUNNER_TEMP/aitraloi.p12"
           echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
-          dir=$(dirname "$(find . -name settings.gradle.kts | head -n 1)")
-          gradle -p "$dir" :app:assembleRelease --no-daemon --stacktrace
+          settings=$(find . -name settings.gradle.kts | head -n 1)
+          if [ -z "$settings" ]; then
+            echo "::error::Không thấy settings.gradle.kts, repo chưa có mã nguồn"; exit 1
+          fi
+          dir=$(dirname "$settings")
+          if [ ! -f "$dir/app/build.gradle.kts" ]; then
+            echo "::error::Không thấy $dir/app/build.gradle.kts, thư mục app bị thiếu hoặc sai chỗ"; exit 1
+          fi
+          set -o pipefail
+          if ! gradle -p "$dir" :app:assembleRelease --no-daemon 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            msg=$(grep -E -A8 '^(e:|\* What went wrong)' "$RUNNER_TEMP/build.log" | head -n 20)
+            echo "::error::${msg//$'\n'/%0A}"; exit 1
+          fi
           apk=$(find "$dir" -path "*/outputs/apk/release/*.apk" | head -n 1)
           mv "$apk" "$(dirname "$apk")/AIchat.apk"
 
